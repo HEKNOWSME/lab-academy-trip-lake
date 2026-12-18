@@ -1,0 +1,46 @@
+name: lake
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Month to load, YYYY-MM (TLC publishes about two months late)"
+        required: true
+        default: "2024-01"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  load:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Download the month from TLC
+        run: curl -fsS -o trips.parquet "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_${{ inputs.month }}.parquet"
+      - run: python lake.py ingest trips.parquet --month "${{ inputs.month }}"
+      - run: python lake.py report --json report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lake-${{ inputs.month }}
+          path: |
+            lake/
+            report.json
+          retention-days: 7
